@@ -31,6 +31,8 @@ import jakarta.servlet.http.HttpServletResponse;
 @RequestMapping("/api/chat")
 public class ChatController {
 
+    private static final Logger log = LoggerFactory.getLogger(ChatController.class);
+
     private final ClaudeService claudeService;
     private final AgentService agentService;
 
@@ -59,6 +61,11 @@ public class ChatController {
         claudeService.sendMessageStream(request.message(), text -> writeChunk(output, text));
     }
 
+    @GetMapping(value = "/messages", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> getMessages() {
+        return ResponseEntity.ofNullable(claudeService.getMessagesJson());
+    }
+
     @GetMapping("/last-message")
     public ResponseEntity<ClaudeMessage> getLastMessage() {
         return ResponseEntity.ofNullable(claudeService.getLastMessage());
@@ -73,7 +80,7 @@ public class ChatController {
 
     @ExceptionHandler(AnthropicServiceException.class)
     public ProblemDetail handleAnthropicError(AnthropicServiceException e) {
-        LOGGER.error("Claude API request failed:", e);
+        log.error("Claude API request failed:", e);
 
         HttpStatus status = HttpStatus.resolve(e.statusCode());
 
@@ -92,11 +99,9 @@ public class ChatController {
             output.write(text.getBytes(StandardCharsets.UTF_8));
             output.flush();
         } catch (IOException e) {
-            LOGGER.error("Failed to write stream chunk:", e);
+            log.error("Failed to write stream chunk:", e);
 
             throw new UncheckedIOException(e);
         }
     }
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(ChatController.class);
 }

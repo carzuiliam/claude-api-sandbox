@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Files created by Claude through the text editor tool ###
+workspace/

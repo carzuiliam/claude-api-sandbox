@@ -30,16 +30,18 @@ import com.anthropic.models.messages.OutputConfig;
 import com.anthropic.models.messages.RawMessageStreamEvent;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.TextBlockParam;
-import com.anthropic.models.messages.Tool;
 import com.anthropic.models.messages.ToolResultBlockParam;
 import com.anthropic.models.messages.ToolUnion;
 import com.anthropic.models.messages.ToolUseBlock;
+import com.anthropic.models.messages.WebSearchToolResultBlock;
 import com.carzuiliam.sandbox.models.ClaudeMessage;
 import com.fasterxml.jackson.core.type.TypeReference;
 
 @Service
 @SessionScope
 public class ClaudeService {
+
+    private static final Logger log = LoggerFactory.getLogger(ClaudeService.class);
 
     // Required params
     private final AnthropicClient client;
@@ -54,10 +56,12 @@ public class ClaudeService {
 
     // Internal params
     private final ToolService toolService;
+    private final FileService fileService;
 
     public ClaudeService(
             AnthropicClient client,
             ToolService toolService,
+            FileService fileService,
             @Value("${claude.model}") String model,
             @Value("${claude.max-tokens}") long maxTokens,
             @Value("classpath:tools/tool-schema.json") Resource toolSchema
@@ -72,6 +76,7 @@ public class ClaudeService {
         this.structuredOutput = null;
 
         this.toolService = toolService;
+        this.fileService = fileService;
     }
 
     public void setSystemAgent(String systemAgent) {
@@ -133,6 +138,17 @@ public class ClaudeService {
         return false;
     }
 
+    // Serializes with the SDK mapper, since the app's Jackson can't read the SDK models.
+    public String getMessagesJson() {
+        try {
+            return ObjectMappers.jsonMapper().writeValueAsString(messages);
+        } catch (IOException e) {
+            log.error("Failed to serialize the messages:", e);
+
+            return null;
+        }
+    }
+
     public ClaudeMessage getLastMessage() {
         if (messages.isEmpty()) {
             return null;
@@ -176,6 +192,7 @@ public class ClaudeService {
             String content = switch (block.name()) {
                 case "search_cep" -> toolService.searchCep(getStringInput(block, "cep"));
                 case "get_local_time" -> toolService.getLocalTime();
+                case "str_replace_based_edit_tool" -> fileService.runEditorCommand(block._input());
                 default -> throw new IllegalArgumentException("Unknown tool: %s.".formatted(block.name()));
             };
 
@@ -184,7 +201,7 @@ public class ClaudeService {
                     .content(content)
                     .build());
         } catch (Exception e) {
-            LOGGER.error("Failed to run tool {}:", block.name(), e);
+            log.error("Failed to run tool {}:", block.name(), e);
 
             return ContentBlockParam.ofToolResult(ToolResultBlockParam.builder()
                     .toolUseId(block.id())
@@ -205,6 +222,18 @@ public class ClaudeService {
     private boolean runTools(Message message) {
         messages.add(message.toParam());
 
+        // Server tool errors (e.g. web search) come back as a result block with an error instead of a result list.
+        message.content().stream()
+                .flatMap(block -> block.webSearchToolResult().stream())
+                .map(WebSearchToolResultBlock::content)
+                .flatMap(content -> content.error().stream())
+                .forEach(error -> log.error("Web search failed: {}.", error.errorCode()));
+
+        // Long server tool turns (e.g. several web searches) may pause; resending the conversation resumes them.
+        if (message.stopReason().filter(StopReason.PAUSE_TURN::equals).isPresent()) {
+            return true;
+        }
+
         if (message.stopReason().filter(StopReason.TOOL_USE::equals).isEmpty()) {
             return false;
         }
@@ -222,7 +251,7 @@ public class ClaudeService {
     private boolean hasToolUse(MessageParam message) {
         return message.content().contentBlockParams().stream()
                 .flatMap(List::stream)
-                .anyMatch(ContentBlockParam::isToolUse);
+                .anyMatch(block -> block.isToolUse() || block.isServerToolUse());
     }
 
     private String extractText(List<ContentBlockParam> blocks) {
@@ -234,15 +263,12 @@ public class ClaudeService {
 
     private List<ToolUnion> loadTools(Resource toolSchema) {
         try {
-            List<Tool> loadedTools = ObjectMappers.jsonMapper()
-                    .readValue(toolSchema.getInputStream(), new TypeReference<List<Tool>>() {
+            // ToolUnion picks the variant by shape, so custom, text editor and web search tools load from the same file.
+            return ObjectMappers.jsonMapper()
+                    .readValue(toolSchema.getInputStream(), new TypeReference<List<ToolUnion>>() {
                     });
-
-            return loadedTools.stream()
-                    .map(ToolUnion::ofTool)
-                    .toList();
         } catch (IOException e) {
-            LOGGER.error("Failed to load tool schema:", e);
+            log.error("Failed to load tool schema:", e);
 
             return List.of();
         }
@@ -252,11 +278,9 @@ public class ClaudeService {
         try {
             return ObjectMappers.jsonMapper().readValue(schema, JsonOutputFormat.Schema.class);
         } catch (IOException e) {
-            LOGGER.error("Failed to parse structured output schema:", e);
+            log.error("Failed to parse structured output schema:", e);
 
             return null;
         }
     }
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(ClaudeService.class);
 }

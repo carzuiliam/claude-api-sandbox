@@ -4,8 +4,7 @@ import { Box, Button, IconButton, SvgIcon, TextField, Tooltip } from '@mui/mater
 import { makeStyles } from 'tss-react/mui';
 import { AgentService } from '../ai/AgentService';
 import type { Agent } from '../ai/AgentService';
-import { ClaudeService } from '../ai/ClaudeService';
-import type { ClaudeMessage } from '../ai/ClaudeService';
+import type { ClaudeMessage, ClaudeService } from '../ai/ClaudeService';
 import ErrorBubble from './ErrorBubble';
 import LeftBubble from './LeftBubble';
 import RightBubble from './RightBubble';
@@ -51,13 +50,16 @@ const useStyles = makeStyles()((theme) => ({
   },
 }));
 
-const Chat = () => {
+interface ChatProps {
+  claudeService: ClaudeService;
+}
+
+const Chat = ({ claudeService }: ChatProps) => {
   const { classes } = useStyles();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [agentName, setAgentName] = useState('');
   const [useAgentSchema, setUseAgentSchema] = useState(false);
-  const [claudeService] = useState(() => new ClaudeService());
   const [agentService] = useState(() => new AgentService());
   const [agents, setAgents] = useState<Agent[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
