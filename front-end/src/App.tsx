@@ -1,7 +1,7 @@
 import { Box } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import { useState } from 'react';
-import { ClaudeService } from './ai/ClaudeService';
+import { ClaudeService } from './services/ClaudeService';
 import Chat from './components/Chat';
 import MessageStack from './components/MessageStack';
 

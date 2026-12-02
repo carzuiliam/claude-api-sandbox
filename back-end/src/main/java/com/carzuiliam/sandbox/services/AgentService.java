@@ -22,39 +22,34 @@ public class AgentService {
     private static final Logger log = LoggerFactory.getLogger(AgentService.class);
 
     private final Map<String, String> agents;
-    private final Map<String, String> schemas;
 
     public AgentService(ResourcePatternResolver resourceResolver) {
-        this.agents = loadResources(resourceResolver, "classpath:agents/*.md");
-        this.schemas = loadResources(resourceResolver, "classpath:schemas/*.json");
-    }
-
-    public List<AgentInfo> getAgents() {
-        return agents.keySet().stream()
-                .sorted()
-                .map(name -> new AgentInfo(name, schemas.containsKey(name)))
-                .toList();
+        this.agents = loadAgents(resourceResolver);
     }
 
     public String getAgent(String name) {
         return agents.get(name);
     }
 
-    public String getSchema(String name) {
-        return schemas.get(name);
+    public List<AgentInfo> getAgents() {
+        return agents.keySet().stream()
+                .sorted()
+                .map(AgentInfo::new)
+                .toList();
     }
 
-    private Map<String, String> loadResources(ResourcePatternResolver resourceResolver, String pattern) {
+    private Map<String, String> loadAgents(ResourcePatternResolver resourceResolver) {
         Map<String, String> contents = new HashMap<>();
 
         try {
-            for (Resource resource : resourceResolver.getResources(pattern)) {
+            for (Resource resource : resourceResolver.getResources("classpath:agents/*.md")) {
                 contents.put(
                         StringUtils.stripFilenameExtension(Objects.requireNonNull(resource.getFilename())),
-                        resource.getContentAsString(StandardCharsets.UTF_8).trim());
+                        resource.getContentAsString(StandardCharsets.UTF_8).trim()
+                );
             }
         } catch (IOException e) {
-            log.error("Failed to load resources from {}:", pattern, e);
+            log.error("Failed to load agents:", e);
             return new HashMap<>();
         }
 

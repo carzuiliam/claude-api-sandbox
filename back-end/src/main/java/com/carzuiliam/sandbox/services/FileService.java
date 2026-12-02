@@ -21,7 +21,6 @@ import com.anthropic.core.JsonValue;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-// Runs text editor tool calls (text_editor_20250728) inside the workspace folder.
 @Service
 public class FileService {
 
@@ -47,11 +46,9 @@ public class FileService {
 
     private Path getRoot() throws IOException {
         Files.createDirectories(workspace);
-
         return workspace.toRealPath();
     }
 
-    // Resolves a model-supplied path inside the root and rejects anything that escapes it.
     private Path resolveInRoot(Path root, String inputPath) throws IOException {
         if (!StringUtils.hasText(inputPath)) {
             throw new IllegalArgumentException("The path is required.");
@@ -63,7 +60,6 @@ public class FileService {
             throw new IllegalArgumentException("The path %s is outside the workspace.".formatted(inputPath));
         }
 
-        // Follows symlinks of the deepest existing ancestor so a link can't point outside the root.
         Path existing = resolved;
 
         while (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
@@ -77,12 +73,10 @@ public class FileService {
         return resolved;
     }
 
-    // Shows a path relative to the root, the way Claude refers to it.
     private String display(Path root, Path target) {
         return "/" + root.relativize(target).toString().replace('\\', '/');
     }
 
-    // Lists a directory up to two levels deep, skipping hidden entries.
     private List<String> listDirectory(Path root, Path dir, int depth) throws IOException {
         List<Path> entries;
 
@@ -147,7 +141,6 @@ public class FileService {
             throw new IllegalArgumentException("The file_text is required for create.");
         }
 
-        // Keeps the previous version when overwriting, as the tool docs recommend.
         if (Files.exists(target)) {
             Files.copy(target, target.resolveSibling(target.getFileName() + ".bak"), StandardCopyOption.REPLACE_EXISTING);
         }

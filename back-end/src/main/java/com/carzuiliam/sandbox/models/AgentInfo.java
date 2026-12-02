@@ -1,4 +1,4 @@
 package com.carzuiliam.sandbox.models;
 
-public record AgentInfo(String name, boolean hasSchema) {
+public record AgentInfo(String name) {
 }

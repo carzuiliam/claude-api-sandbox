@@ -9,6 +9,15 @@
     "max_uses": 5
   },
   {
+    "name": "get_local_time",
+    "description": "Returns the user's current local date and time in ISO 8601 with UTC offset and IANA time zone (e.g., 2026-12-02T10:15:30.123-03:00[America/Sao_Paulo]). Use it whenever the answer depends on the user's current date, time, or time zone.",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "search_cep",
     "description": "Looks up a Brazilian postal code (CEP) using the ViaCEP API and returns its address data: street, complement, neighborhood, city, state, region, IBGE code, and area code (DDD). Use it whenever the user asks about the address of a CEP. If the CEP does not exist, the result contains \"erro\": \"true\".",
     "input_schema": {
@@ -21,15 +30,6 @@
         }
       },
       "required": ["cep"],
-      "additionalProperties": false
-    }
-  },
-  {
-    "name": "get_local_time",
-    "description": "Returns the user's current local date and time (ISO 8601, without offset), their IANA time zone (e.g., America/Sao_Paulo), and their UTC offset (e.g., -03:00). Use it whenever the answer depends on the user's current date, time, or time zone.",
-    "input_schema": {
-      "type": "object",
-      "properties": {},
       "additionalProperties": false
     }
   }

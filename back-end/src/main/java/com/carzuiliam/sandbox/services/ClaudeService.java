@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.context.annotation.SessionScope;
@@ -42,54 +42,57 @@ import com.fasterxml.jackson.core.type.TypeReference;
 public class ClaudeService {
 
     private static final Logger log = LoggerFactory.getLogger(ClaudeService.class);
+    private static final String TOOL_SCHEMA_PATH = "classpath:tools/tool-schema.json";
 
-    // Required params
+    @Value("${claude.model}")
+    private String model;
+
+    @Value("${claude.max-tokens}")
+    private long maxTokens;
+
     private final AnthropicClient client;
-    private final String model;
-    private final long maxTokens;
-    private final List<MessageParam> messages;
-    private final List<ToolUnion> tools;
-
-    // Optional params
-    private String systemAgent;
-    private JsonOutputFormat.Schema structuredOutput;
-
-    // Internal params
+    private final AgentService agentService;
+    private final SchemaService schemaService;
     private final ToolService toolService;
     private final FileService fileService;
 
+    private String agentName;
+    private JsonOutputFormat.Schema structuredOutput;
+
+    private final List<ToolUnion> tools;
+    private final List<MessageParam> messages;
+
     public ClaudeService(
             AnthropicClient client,
+            ResourceLoader resourceLoader,
+            AgentService agentService,
+            SchemaService schemaService,
             ToolService toolService,
-            FileService fileService,
-            @Value("${claude.model}") String model,
-            @Value("${claude.max-tokens}") long maxTokens,
-            @Value("classpath:tools/tool-schema.json") Resource toolSchema
+            FileService fileService
     ) {
         this.client = client;
-        this.model = model;
-        this.maxTokens = maxTokens;
+        this.tools = loadTools(resourceLoader);
         this.messages = new ArrayList<>();
-        this.tools = loadTools(toolSchema);
 
-        this.systemAgent = null;
+        this.agentName = null;
         this.structuredOutput = null;
 
+        this.agentService = agentService;
+        this.schemaService = schemaService;
         this.toolService = toolService;
         this.fileService = fileService;
     }
 
-    public void setSystemAgent(String systemAgent) {
-        this.systemAgent = systemAgent;
-    }
+    public void setAgent(String agentName, boolean useAgentSchema) {
+        String schema = useAgentSchema ? schemaService.getSchema(agentName) : null;
 
-    public void setStructuredOutput(String structuredOutput) {
-        this.structuredOutput = StringUtils.hasText(structuredOutput) ? parseSchema(structuredOutput) : null;
+        this.agentName = agentName;
+        this.structuredOutput = StringUtils.hasText(schema) ? parseSchema(schema) : null;
     }
 
     public void reset() {
         messages.clear();
-        systemAgent = null;
+        agentName = null;
         structuredOutput = null;
     }
 
@@ -123,7 +126,6 @@ public class ClaudeService {
         } while (runTools(response));
     }
 
-    // Checks the turn since the last user prompt (tool results are user messages with block content).
     public boolean isToolUsedInLastTurn() {
         for (MessageParam message : messages.reversed()) {
             if (message.isUser() && message.content().isString()) {
@@ -138,7 +140,6 @@ public class ClaudeService {
         return false;
     }
 
-    // Serializes with the SDK mapper, since the app's Jackson can't read the SDK models.
     public String getMessagesJson() {
         try {
             return ObjectMappers.jsonMapper().writeValueAsString(messages);
@@ -171,6 +172,8 @@ public class ClaudeService {
                 .maxTokens(maxTokens)
                 .messages(messages)
                 .tools(tools);
+
+        String systemAgent = agentService.getAgent(agentName);
 
         if (StringUtils.hasText(systemAgent)) {
             params.system(systemAgent);
@@ -222,14 +225,12 @@ public class ClaudeService {
     private boolean runTools(Message message) {
         messages.add(message.toParam());
 
-        // Server tool errors (e.g. web search) come back as a result block with an error instead of a result list.
         message.content().stream()
                 .flatMap(block -> block.webSearchToolResult().stream())
                 .map(WebSearchToolResultBlock::content)
                 .flatMap(content -> content.error().stream())
                 .forEach(error -> log.error("Web search failed: {}.", error.errorCode()));
 
-        // Long server tool turns (e.g. several web searches) may pause; resending the conversation resumes them.
         if (message.stopReason().filter(StopReason.PAUSE_TURN::equals).isPresent()) {
             return true;
         }
@@ -261,11 +262,10 @@ public class ClaudeService {
                 .collect(Collectors.joining());
     }
 
-    private List<ToolUnion> loadTools(Resource toolSchema) {
+    private List<ToolUnion> loadTools(ResourceLoader resourceLoader) {
         try {
-            // ToolUnion picks the variant by shape, so custom, text editor and web search tools load from the same file.
             return ObjectMappers.jsonMapper()
-                    .readValue(toolSchema.getInputStream(), new TypeReference<List<ToolUnion>>() {
+                    .readValue(resourceLoader.getResource(TOOL_SCHEMA_PATH).getInputStream(), new TypeReference<>() {
                     });
         } catch (IOException e) {
             log.error("Failed to load tool schema:", e);

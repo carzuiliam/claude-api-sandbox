@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import { blue, grey } from '@mui/material/colors';
 import { makeStyles } from 'tss-react/mui';
-import type { ClaudeService, StackMessage } from '../ai/ClaudeService';
+import type { ClaudeService, StackMessage } from '../services/ClaudeService';
 
 interface MessageStackProps {
   claudeService: ClaudeService;
