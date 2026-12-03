@@ -6,8 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.carzuiliam.sandbox.models.AgentInfo;
-import com.carzuiliam.sandbox.services.AgentService;
+import com.carzuiliam.sandbox.claude.AgentService;
 
 @RestController
 @RequestMapping("/api/agents")
@@ -20,7 +19,7 @@ public class AgentController {
     }
 
     @GetMapping
-    public List<AgentInfo> getAgents() {
+    public List<String> getAgents() {
         return agentService.getAgents();
     }
 }

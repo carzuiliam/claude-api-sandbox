@@ -1,11 +1,6 @@
-export interface Agent {
-    name: string;
-    hasSchema: boolean;
-};
-
 export class AgentService {
 
-    getAgents = async (): Promise<Agent[]> => {
+    getAgents = async (): Promise<string[]> => {
         const response = await fetch('/api/agents');
 
         if (!response.ok) {

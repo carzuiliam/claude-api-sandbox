@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   Button,
   Checkbox,
@@ -12,17 +13,15 @@ import {
   TextField,
 } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
+import type { Config } from '../services/ConfigService';
 
 interface SettingsModalProps {
   open: boolean;
   agents: string[];
-  streaming: boolean;
-  agentName: string;
-  useAgentSchema: boolean;
+  schemas: string[];
+  config: Config;
   onClose: () => void;
-  onStreamingChange: (streaming: boolean) => void;
-  onAgentNameChange: (agentName: string) => void;
-  onUseAgentSchemaChange: (useAgentSchema: boolean) => void;
+  onSave: (config: Config) => void;
 }
 
 const useStyles = makeStyles()((theme) => ({
@@ -75,24 +74,20 @@ const ResourceSelect = ({ label, value, options, disabled = false, onChange }: R
 const SettingsModal = ({
   open,
   agents,
-  streaming,
-  agentName,
-  useAgentSchema,
+  schemas,
+  config,
   onClose,
-  onStreamingChange,
-  onAgentNameChange,
-  onUseAgentSchemaChange,
+  onSave,
 }: SettingsModalProps) => {
   const { classes } = useStyles();
+  const [draft, setDraft] = useState<Config>(config);
 
-  // A schema without an agent has no evaluation criteria, so it only makes sense alongside one.
-  const handleAgentNameChange = (value: string) => {
-    onAgentNameChange(value);
-
-    if (!value) {
-      onUseAgentSchemaChange(false);
+  // Discards unsaved changes whenever the modal opens.
+  useEffect(() => {
+    if (open) {
+      setDraft(config);
     }
-  };
+  }, [open, config]);
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
@@ -104,8 +99,8 @@ const SettingsModal = ({
             label="Enable Streaming"
             control={
               <Checkbox
-                checked={streaming}
-                onChange={(event) => onStreamingChange(event.target.checked)}
+                checked={draft.streaming}
+                onChange={(event) => setDraft({ ...draft, streaming: event.target.checked })}
               />
             }
           />
@@ -114,24 +109,24 @@ const SettingsModal = ({
           <FormLabel component="legend" className={classes.legend}>Agent</FormLabel>
           <ResourceSelect
             label="Use Agent"
-            value={agentName}
+            value={draft.agentName}
             options={agents}
-            onChange={handleAgentNameChange}
+            onChange={(value) => setDraft({ ...draft, agentName: value })}
           />
-          <FormControlLabel
-            label="Use Agent Schema"
-            disabled={!agentName}
-            control={
-              <Checkbox
-                checked={useAgentSchema}
-                onChange={(event) => onUseAgentSchemaChange(event.target.checked)}
-              />
-            }
+        </FormControl>
+        <FormControl component="fieldset" className={classes.group}>
+          <FormLabel component="legend" className={classes.legend}>Schema</FormLabel>
+          <ResourceSelect
+            label="Use Schema"
+            value={draft.schemaName}
+            options={schemas}
+            onChange={(value) => setDraft({ ...draft, schemaName: value })}
           />
         </FormControl>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Close</Button>
+        <Button variant="contained" onClick={() => onSave(draft)}>Save</Button>
       </DialogActions>
     </Dialog>
   );

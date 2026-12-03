@@ -3,8 +3,10 @@ import type { KeyboardEvent } from 'react';
 import { Box, Button, IconButton, SvgIcon, TextField, Tooltip } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import { AgentService } from '../services/AgentService';
-import type { Agent } from '../services/AgentService';
 import type { ClaudeMessage, ClaudeService } from '../services/ClaudeService';
+import { ConfigService } from '../services/ConfigService';
+import type { Config } from '../services/ConfigService';
+import { SchemaService } from '../services/SchemaService';
 import ErrorBubble from './ErrorBubble';
 import LeftBubble from './LeftBubble';
 import RightBubble from './RightBubble';
@@ -57,11 +59,12 @@ interface ChatProps {
 const Chat = ({ claudeService }: ChatProps) => {
   const { classes } = useStyles();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [streaming, setStreaming] = useState(false);
-  const [agentName, setAgentName] = useState('');
-  const [useAgentSchema, setUseAgentSchema] = useState(false);
+  const [config, setConfig] = useState<Config>({ agentName: '', schemaName: '', streaming: false });
   const [agentService] = useState(() => new AgentService());
-  const [agents, setAgents] = useState<Agent[]>([]);
+  const [schemaService] = useState(() => new SchemaService());
+  const [configService] = useState(() => new ConfigService());
+  const [agents, setAgents] = useState<string[]>([]);
+  const [schemas, setSchemas] = useState<string[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -70,6 +73,8 @@ const Chat = ({ claudeService }: ChatProps) => {
   useEffect(() => {
     claudeService.reset().catch((error) => console.error('Failed to reset the conversation:', error));
     agentService.getAgents().then(setAgents).catch((error) => console.error('Failed to load agents:', error));
+    schemaService.getSchemas().then(setSchemas).catch((error) => console.error('Failed to load schemas:', error));
+    configService.getConfig().then(setConfig).catch((error) => console.error('Failed to load config:', error));
   }, []);
 
   const appendToLastMessage = (text: string) => {
@@ -78,6 +83,17 @@ const Chat = ({ claudeService }: ChatProps) => {
 
       return [...previous.slice(0, -1), { ...lastMessage, content: lastMessage.content + text }];
     });
+  };
+
+  const handleSaveConfig = async (newConfig: Config) => {
+    try {
+      await configService.saveConfig(newConfig);
+
+      setConfig(newConfig);
+      setSettingsOpen(false);
+    } catch (error) {
+      console.error('Failed to save config:', error);
+    }
   };
 
   const handleSubmit = async () => {
@@ -92,12 +108,9 @@ const Chat = ({ claudeService }: ChatProps) => {
     setLoading(true);
 
     try {
-      const json = useAgentSchema && agents.some((agent) => agent.name === agentName && agent.hasSchema);
+      const json = !!config.schemaName;
 
-      claudeService.setAgentName(agentName);
-      claudeService.setUseAgentSchema(json);
-
-      if (streaming) {
+      if (config.streaming) {
         setMessages((previous) => [...previous, { role: 'assistant', content: '', json }]);
         const lastMessage = await claudeService.sendMessageStream(text, appendToLastMessage);
         const toolUsed = lastMessage?.toolUsed;
@@ -165,14 +178,11 @@ const Chat = ({ claudeService }: ChatProps) => {
       </Box>
       <SettingsModal
         open={settingsOpen}
-        agents={agents.map((agent) => agent.name)}
-        streaming={streaming}
-        agentName={agentName}
-        useAgentSchema={useAgentSchema}
+        agents={agents}
+        schemas={schemas}
+        config={config}
         onClose={() => setSettingsOpen(false)}
-        onStreamingChange={setStreaming}
-        onAgentNameChange={setAgentName}
-        onUseAgentSchemaChange={setUseAgentSchema}
+        onSave={handleSaveConfig}
       />
     </Box>
   );

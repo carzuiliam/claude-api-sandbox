@@ -1,4 +1,4 @@
-package com.carzuiliam.sandbox.services;
+package com.carzuiliam.sandbox.claude;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,8 +13,6 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
-
-import com.carzuiliam.sandbox.models.AgentInfo;
 
 @Service
 public class AgentService {
@@ -31,10 +29,9 @@ public class AgentService {
         return agents.get(name);
     }
 
-    public List<AgentInfo> getAgents() {
+    public List<String> getAgents() {
         return agents.keySet().stream()
                 .sorted()
-                .map(AgentInfo::new)
                 .toList();
     }
 

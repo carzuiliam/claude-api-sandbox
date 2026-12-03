@@ -11,25 +11,11 @@ export interface StackMessage {
 };
 
 export class ClaudeService {
-    // Optional params
-    private agentName: string;
-    private useAgentSchema: boolean;
-
     // Internal params
     private listeners: Set<(messages: StackMessage[]) => void>;
 
     constructor() {
-        this.agentName = '';
-        this.useAgentSchema = false;
         this.listeners = new Set();
-    };
-
-    setAgentName = (_agentName: string) => {
-        this.agentName = _agentName;
-    };
-
-    setUseAgentSchema = (_useAgentSchema: boolean) => {
-        this.useAgentSchema = _useAgentSchema;
     };
 
     // Errors come back as ProblemDetail; prefer its detail over the status code.
@@ -70,11 +56,7 @@ export class ClaudeService {
     buildMessageRequest = (_message: string): RequestInit => ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            message: _message,
-            agentName: this.agentName,
-            useAgentSchema: this.useAgentSchema,
-        }),
+        body: JSON.stringify({ message: _message }),
     });
 
     reset = async () => {

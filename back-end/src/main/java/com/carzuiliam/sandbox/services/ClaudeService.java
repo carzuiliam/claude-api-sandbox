@@ -7,10 +7,14 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import com.carzuiliam.sandbox.claude.AgentService;
+import com.carzuiliam.sandbox.claude.FileService;
+import com.carzuiliam.sandbox.claude.SchemaService;
+import com.carzuiliam.sandbox.claude.ToolService;
+import com.carzuiliam.sandbox.models.ChatConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.context.annotation.SessionScope;
@@ -31,18 +35,15 @@ import com.anthropic.models.messages.RawMessageStreamEvent;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.TextBlockParam;
 import com.anthropic.models.messages.ToolResultBlockParam;
-import com.anthropic.models.messages.ToolUnion;
 import com.anthropic.models.messages.ToolUseBlock;
 import com.anthropic.models.messages.WebSearchToolResultBlock;
 import com.carzuiliam.sandbox.models.ClaudeMessage;
-import com.fasterxml.jackson.core.type.TypeReference;
 
 @Service
 @SessionScope
 public class ClaudeService {
 
     private static final Logger log = LoggerFactory.getLogger(ClaudeService.class);
-    private static final String TOOL_SCHEMA_PATH = "classpath:tools/tool-schema.json";
 
     @Value("${claude.model}")
     private String model;
@@ -51,49 +52,34 @@ public class ClaudeService {
     private long maxTokens;
 
     private final AnthropicClient client;
+    private final ConfigService configService;
     private final AgentService agentService;
     private final SchemaService schemaService;
     private final ToolService toolService;
     private final FileService fileService;
 
-    private String agentName;
-    private JsonOutputFormat.Schema structuredOutput;
-
-    private final List<ToolUnion> tools;
     private final List<MessageParam> messages;
 
     public ClaudeService(
             AnthropicClient client,
-            ResourceLoader resourceLoader,
+            ConfigService configService,
             AgentService agentService,
             SchemaService schemaService,
             ToolService toolService,
             FileService fileService
     ) {
         this.client = client;
-        this.tools = loadTools(resourceLoader);
         this.messages = new ArrayList<>();
 
-        this.agentName = null;
-        this.structuredOutput = null;
-
+        this.configService = configService;
         this.agentService = agentService;
         this.schemaService = schemaService;
         this.toolService = toolService;
         this.fileService = fileService;
     }
 
-    public void setAgent(String agentName, boolean useAgentSchema) {
-        String schema = useAgentSchema ? schemaService.getSchema(agentName) : null;
-
-        this.agentName = agentName;
-        this.structuredOutput = StringUtils.hasText(schema) ? parseSchema(schema) : null;
-    }
-
     public void reset() {
         messages.clear();
-        agentName = null;
-        structuredOutput = null;
     }
 
     public void sendMessage(String message) {
@@ -171,9 +157,11 @@ public class ClaudeService {
                 .model(model)
                 .maxTokens(maxTokens)
                 .messages(messages)
-                .tools(tools);
+                .tools(toolService.getTools());
 
-        String systemAgent = agentService.getAgent(agentName);
+        ChatConfig chatConfig = configService.getConfig();
+        String systemAgent = agentService.getAgent(chatConfig.agentName());
+        JsonOutputFormat.Schema structuredOutput = schemaService.getSchema(chatConfig.schemaName());
 
         if (StringUtils.hasText(systemAgent)) {
             params.system(systemAgent);
@@ -260,27 +248,5 @@ public class ClaudeService {
                 .flatMap(block -> block.text().stream())
                 .map(TextBlockParam::text)
                 .collect(Collectors.joining());
-    }
-
-    private List<ToolUnion> loadTools(ResourceLoader resourceLoader) {
-        try {
-            return ObjectMappers.jsonMapper()
-                    .readValue(resourceLoader.getResource(TOOL_SCHEMA_PATH).getInputStream(), new TypeReference<>() {
-                    });
-        } catch (IOException e) {
-            log.error("Failed to load tool schema:", e);
-
-            return List.of();
-        }
-    }
-
-    private JsonOutputFormat.Schema parseSchema(String schema) {
-        try {
-            return ObjectMappers.jsonMapper().readValue(schema, JsonOutputFormat.Schema.class);
-        } catch (IOException e) {
-            log.error("Failed to parse structured output schema:", e);
-
-            return null;
-        }
     }
 }

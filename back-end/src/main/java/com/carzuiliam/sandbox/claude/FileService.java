@@ -1,4 +1,4 @@
-package com.carzuiliam.sandbox.services;
+package com.carzuiliam.sandbox.claude;
 
 import java.io.IOException;
 import java.nio.file.Files;

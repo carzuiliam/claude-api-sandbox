@@ -16,8 +16,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.carzuiliam.sandbox.models.ChatRequest;
 import com.carzuiliam.sandbox.models.ClaudeMessage;
+import com.carzuiliam.sandbox.models.UserMessage;
 import com.carzuiliam.sandbox.services.ClaudeService;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,22 +35,20 @@ public class ChatController {
     }
 
     @PostMapping(value = "/messages")
-    public ClaudeMessage sendMessage(@RequestBody ChatRequest request) {
-        claudeService.setAgent(request.agentName(), request.useAgentSchema());
-        claudeService.sendMessage(request.message());
+    public ClaudeMessage sendMessage(@RequestBody UserMessage userMessage) {
+        claudeService.sendMessage(userMessage.message());
 
         return claudeService.getLastMessage();
     }
 
     @PostMapping(value = "/messages/stream")
-    public void sendMessageStream(@RequestBody ChatRequest request, HttpServletResponse response) throws IOException {
+    public void sendMessageStream(@RequestBody UserMessage userMessage, HttpServletResponse response) throws IOException {
         response.setContentType(MediaType.TEXT_PLAIN_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
 
         OutputStream output = response.getOutputStream();
 
-        claudeService.setAgent(request.agentName(), request.useAgentSchema());
-        claudeService.sendMessageStream(request.message(), text -> writeChunk(output, text));
+        claudeService.sendMessageStream(userMessage.message(), text -> writeChunk(output, text));
     }
 
     @GetMapping(value = "/messages", produces = MediaType.APPLICATION_JSON_VALUE)
