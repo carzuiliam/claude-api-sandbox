@@ -1,4 +1,6 @@
 package com.carzuiliam.sandbox.models;
 
-public record ClaudeMessage(String role, String content, boolean toolUsed) {
+import java.util.List;
+
+public record ClaudeMessage(String role, String content, String thinking, List<ChatCitation> citations, boolean toolUsed) {
 }

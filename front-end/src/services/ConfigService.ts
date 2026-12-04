@@ -2,6 +2,9 @@ export interface Config {
     agentName: string;
     schemaName: string;
     streaming: boolean;
+    thinking: boolean;
+    effort: string;
+    citations: boolean;
 };
 
 export class ConfigService {

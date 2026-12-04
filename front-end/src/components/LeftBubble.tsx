@@ -1,14 +1,17 @@
 import { Box, SvgIcon, Tooltip } from '@mui/material';
 import { blue } from '@mui/material/colors';
 import ReactMarkdown from 'react-markdown';
+import type { Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { makeStyles } from 'tss-react/mui';
 import type { CSSObject } from 'tss-react';
+import type { Citation } from '../services/ClaudeService';
 
 interface LeftBubbleProps {
   text: string;
   json?: boolean;
   toolUsed?: boolean;
+  citations?: Citation[];
 }
 
 // While streaming the JSON is incomplete and won't parse, so fall back to the raw text.
@@ -18,6 +21,15 @@ const formatJson = (text: string) => {
   } catch {
     return text;
   }
+};
+
+const CITATION_PREFIX = '#citation-';
+
+// Turns the back-end's [n] markers into links the markdown renderer hands to the citation component.
+const linkCitations = (text: string, count: number) => {
+  return text.replace(/\[(\d+)\](?!\()/g, (marker, number) => (
+    Number(number) >= 1 && Number(number) <= count ? `[${number}](${CITATION_PREFIX}${number})` : marker
+  ));
 };
 
 const ToolUsedIcon = () => (
@@ -50,6 +62,15 @@ const useStyles = makeStyles()((theme) => ({
     top: -5,
     right: -10,
     display: 'flex',
+  },
+  citation: {
+    color: blue[700],
+    cursor: 'help',
+    fontWeight: theme.typography.fontWeightMedium,
+  },
+  citationUrl: {
+    color: 'inherit',
+    wordBreak: 'break-all',
   },
   text: {
     ...(theme.typography.body1 as CSSObject),
@@ -98,8 +119,33 @@ const useStyles = makeStyles()((theme) => ({
   },
 }));
 
-const LeftBubble = ({ text, json = false, toolUsed = false }: LeftBubbleProps) => {
+const LeftBubble = ({ text, json = false, toolUsed = false, citations = [] }: LeftBubbleProps) => {
   const { classes } = useStyles();
+
+  const components: Components = {
+    a: ({ node: _node, href, children, ...props }) => {
+      const citation = href?.startsWith(CITATION_PREFIX) ? citations[Number(href.slice(CITATION_PREFIX.length)) - 1] : undefined;
+
+      if (!citation) {
+        return <a href={href} {...props}>{children}</a>;
+      }
+
+      return (
+        <Tooltip
+          title={
+            <>
+              <div>{citation.title}</div>
+              {citation.url && (
+                <a className={classes.citationUrl} href={citation.url} target="_blank" rel="noreferrer">{citation.url}</a>
+              )}
+            </>
+          }
+        >
+          <sup className={classes.citation}>[{children}]</sup>
+        </Tooltip>
+      );
+    },
+  };
 
   return (
     <Box className={classes.root}>
@@ -107,7 +153,9 @@ const LeftBubble = ({ text, json = false, toolUsed = false }: LeftBubbleProps) =
         {json ? (
           <pre><code>{formatJson(text)}</code></pre>
         ) : (
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+            {linkCitations(text, citations.length)}
+          </ReactMarkdown>
         )}
       </Box>
       {toolUsed && (

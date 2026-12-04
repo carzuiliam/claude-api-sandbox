@@ -1,6 +1,12 @@
+export interface Citation {
+    title: string;
+    url: string | null;
+};
+
 export interface ClaudeMessage {
     role: "user" | "assistant";
     content: string;
+    citations?: Citation[];
     toolUsed?: boolean;
 };
 
@@ -53,10 +59,10 @@ export class ClaudeService {
         }
     };
 
-    buildMessageRequest = (_message: string): RequestInit => ({
+    buildMessageRequest = (_message: string, _fileIds: string[]): RequestInit => ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: _message }),
+        body: JSON.stringify({ message: _message, fileIds: _fileIds }),
     });
 
     reset = async () => {
@@ -64,9 +70,9 @@ export class ClaudeService {
         await this.refreshMessages();
     };
 
-    sendMessage = async (_message: string): Promise<ClaudeMessage> => {
+    sendMessage = async (_message: string, _fileIds: string[] = []): Promise<ClaudeMessage> => {
         try {
-            const response = await this.request('/messages', this.buildMessageRequest(_message));
+            const response = await this.request('/messages', this.buildMessageRequest(_message, _fileIds));
 
             return await response.json();
         } finally {
@@ -74,9 +80,9 @@ export class ClaudeService {
         }
     };
 
-    sendMessageStream = async (_message: string, _onText: (text: string) => void): Promise<ClaudeMessage | null> => {
+    sendMessageStream = async (_message: string, _onText: (text: string) => void, _fileIds: string[] = []): Promise<ClaudeMessage | null> => {
         try {
-            const response = await this.request('/messages/stream', this.buildMessageRequest(_message));
+            const response = await this.request('/messages/stream', this.buildMessageRequest(_message, _fileIds));
             const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
 
             while (true) {

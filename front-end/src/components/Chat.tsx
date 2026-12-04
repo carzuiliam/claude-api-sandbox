@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
-import type { KeyboardEvent } from 'react';
-import { Box, Button, IconButton, SvgIcon, TextField, Tooltip } from '@mui/material';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, KeyboardEvent } from 'react';
+import { Box, Button, Chip, IconButton, SvgIcon, TextField, Tooltip } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import { AgentService } from '../services/AgentService';
 import type { ClaudeMessage, ClaudeService } from '../services/ClaudeService';
 import { ConfigService } from '../services/ConfigService';
 import type { Config } from '../services/ConfigService';
 import { SchemaService } from '../services/SchemaService';
+import { UploadService } from '../services/UploadService';
+import type { UploadedFile } from '../services/UploadService';
 import ErrorBubble from './ErrorBubble';
 import LeftBubble from './LeftBubble';
 import RightBubble from './RightBubble';
@@ -27,6 +29,14 @@ const GearIcon = () => (
   </SvgIcon>
 );
 
+const PaperclipIcon = () => (
+  <SvgIcon>
+    <path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5a2.5 2.5 0 0 1 5 0v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5a2.5 2.5 0 0 0 5 0V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z" />
+  </SvgIcon>
+);
+
+const ACCEPTED_FILES = '.pdf,.txt,.jpg,.jpeg,.png,.gif,.webp';
+
 const useStyles = makeStyles()((theme) => ({
   container: {
     height: '100%',
@@ -45,6 +55,11 @@ const useStyles = makeStyles()((theme) => ({
     flexDirection: 'column',
     gap: theme.spacing(1),
   },
+  attachments: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: theme.spacing(1),
+  },
   inputRow: {
     display: 'flex',
     gap: theme.spacing(1),
@@ -59,15 +74,19 @@ interface ChatProps {
 const Chat = ({ claudeService }: ChatProps) => {
   const { classes } = useStyles();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [config, setConfig] = useState<Config>({ agentName: '', schemaName: '', streaming: false });
+  const [config, setConfig] = useState<Config>({ agentName: '', schemaName: '', streaming: false, thinking: true, effort: '', citations: false });
   const [agentService] = useState(() => new AgentService());
   const [schemaService] = useState(() => new SchemaService());
   const [configService] = useState(() => new ConfigService());
+  const [uploadService] = useState(() => new UploadService());
   const [agents, setAgents] = useState<string[]>([]);
   const [schemas, setSchemas] = useState<string[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [attachments, setAttachments] = useState<UploadedFile[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Starts a fresh conversation on the back-end, since its history outlives page reloads.
   useEffect(() => {
@@ -85,6 +104,39 @@ const Chat = ({ claudeService }: ChatProps) => {
     });
   };
 
+  const handleFileSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+
+    // Clears the input so the same file can be picked again.
+    event.target.value = '';
+
+    if (!file) {
+      return;
+    }
+
+    setUploading(true);
+
+    try {
+      const upload = await uploadService.upload(file);
+
+      setAttachments((previous) => [...previous, upload]);
+    } catch (error) {
+      console.error('Failed to upload file:', error);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleRemoveAttachment = async (id: string) => {
+    try {
+      await uploadService.delete(id);
+
+      setAttachments((previous) => previous.filter((attachment) => attachment.id !== id));
+    } catch (error) {
+      console.error('Failed to delete file:', error);
+    }
+  };
+
   const handleSaveConfig = async (newConfig: Config) => {
     try {
       await configService.saveConfig(newConfig);
@@ -99,12 +151,15 @@ const Chat = ({ claudeService }: ChatProps) => {
   const handleSubmit = async () => {
     const text = input.trim();
 
-    if (!text || loading) {
+    if (!text || loading || uploading) {
       return;
     }
 
+    const fileIds = attachments.map((attachment) => attachment.id);
+
     setMessages((previous) => [...previous, { role: 'user', content: text }]);
     setInput('');
+    setAttachments([]);
     setLoading(true);
 
     try {
@@ -112,12 +167,19 @@ const Chat = ({ claudeService }: ChatProps) => {
 
       if (config.streaming) {
         setMessages((previous) => [...previous, { role: 'assistant', content: '', json }]);
-        const lastMessage = await claudeService.sendMessageStream(text, appendToLastMessage);
+        const lastMessage = await claudeService.sendMessageStream(text, appendToLastMessage, fileIds);
         const toolUsed = lastMessage?.toolUsed;
+        const citations = lastMessage?.citations;
 
-        setMessages((previous) => [...previous.slice(0, -1), { ...previous[previous.length - 1], toolUsed }]);
+        // The streamed text has no citation markers, so swap in the final text that carries them.
+        setMessages((previous) => {
+          const streamed = previous[previous.length - 1];
+          const content = citations?.length && lastMessage ? lastMessage.content : streamed.content;
+
+          return [...previous.slice(0, -1), { ...streamed, content, toolUsed, citations }];
+        });
       } else {
-        const lastMessage = await claudeService.sendMessage(text);
+        const lastMessage = await claudeService.sendMessage(text, fileIds);
 
         if (lastMessage?.role === 'assistant') {
           setMessages((previous) => [...previous, { ...lastMessage, json }]);
@@ -153,15 +215,41 @@ const Chat = ({ claudeService }: ChatProps) => {
             <ErrorBubble key={index} text={message.content} /> :
           message.role === 'user' ?
             <RightBubble key={index} text={message.content} /> :
-            <LeftBubble key={index} text={message.content} json={message.json} toolUsed={message.toolUsed} />
+            <LeftBubble key={index} text={message.content} json={message.json} toolUsed={message.toolUsed} citations={message.citations} />
         ))}
       </Box>
+      {attachments.length > 0 && (
+        <Box className={classes.attachments}>
+          {attachments.map((attachment) => (
+            <Chip
+              key={attachment.id}
+              size="small"
+              label={attachment.filename}
+              onDelete={() => handleRemoveAttachment(attachment.id)}
+            />
+          ))}
+        </Box>
+      )}
       <Box className={classes.inputRow}>
         <Tooltip title="Settings">
           <IconButton onClick={() => setSettingsOpen(true)}>
             <GearIcon />
           </IconButton>
         </Tooltip>
+        <Tooltip title="Attach file">
+          <span>
+            <IconButton onClick={() => fileInputRef.current?.click()} disabled={uploading || loading}>
+              <PaperclipIcon />
+            </IconButton>
+          </span>
+        </Tooltip>
+        <input
+          hidden
+          type="file"
+          accept={ACCEPTED_FILES}
+          ref={fileInputRef}
+          onChange={handleFileSelected}
+        />
         <TextField
           fullWidth
           multiline
@@ -172,7 +260,7 @@ const Chat = ({ claudeService }: ChatProps) => {
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={handleKeyDown}
         />
-        <Button variant="contained" onClick={handleSubmit} disabled={loading}>
+        <Button variant="contained" onClick={handleSubmit} disabled={loading || uploading}>
           Send
         </Button>
       </Box>

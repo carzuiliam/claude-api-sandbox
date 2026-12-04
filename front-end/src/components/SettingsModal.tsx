@@ -46,23 +46,21 @@ const useStyles = makeStyles()((theme) => ({
 }));
 
 interface ResourceSelectProps {
-  label: string;
   value: string;
   options: string[];
   disabled?: boolean;
   onChange: (value: string) => void;
 }
 
-const ResourceSelect = ({ label, value, options, disabled = false, onChange }: ResourceSelectProps) => (
+const ResourceSelect = ({ value, options, disabled = false, onChange }: ResourceSelectProps) => (
   <TextField
     select
     fullWidth
     size="small"
-    label={label}
     value={value}
     disabled={disabled}
     onChange={(event) => onChange(event.target.value)}
-    slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+    slotProps={{ select: { displayEmpty: true } }}
   >
     <MenuItem value="">None</MenuItem>
     {options.map((option) => (
@@ -94,7 +92,7 @@ const SettingsModal = ({
       <DialogTitle>Settings</DialogTitle>
       <DialogContent className={classes.content}>
         <FormControl component="fieldset" className={classes.group}>
-          <FormLabel component="legend" className={classes.legend}>Streaming</FormLabel>
+          <FormLabel component="legend" className={classes.legend}>Flags</FormLabel>
           <FormControlLabel
             label="Enable Streaming"
             control={
@@ -104,11 +102,28 @@ const SettingsModal = ({
               />
             }
           />
+          <FormControlLabel
+            label="Extended Thinking"
+            control={
+              <Checkbox
+                checked={draft.thinking}
+                onChange={(event) => setDraft({ ...draft, thinking: event.target.checked })}
+              />
+            }
+          />
+          <FormControlLabel
+            label="Citations"
+            control={
+              <Checkbox
+                checked={draft.citations}
+                onChange={(event) => setDraft({ ...draft, citations: event.target.checked })}
+              />
+            }
+          />
         </FormControl>
         <FormControl component="fieldset" className={classes.group}>
           <FormLabel component="legend" className={classes.legend}>Agent</FormLabel>
           <ResourceSelect
-            label="Use Agent"
             value={draft.agentName}
             options={agents}
             onChange={(value) => setDraft({ ...draft, agentName: value })}
@@ -117,7 +132,6 @@ const SettingsModal = ({
         <FormControl component="fieldset" className={classes.group}>
           <FormLabel component="legend" className={classes.legend}>Schema</FormLabel>
           <ResourceSelect
-            label="Use Schema"
             value={draft.schemaName}
             options={schemas}
             onChange={(value) => setDraft({ ...draft, schemaName: value })}

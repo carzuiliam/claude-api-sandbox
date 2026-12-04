@@ -1,4 +1,6 @@
 package com.carzuiliam.sandbox.models;
 
-public record UserMessage(String message) {
+import java.util.List;
+
+public record UserMessage(String message, List<String> fileIds) {
 }

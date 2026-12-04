@@ -7,9 +7,12 @@ import java.nio.charset.StandardCharsets;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,7 +39,7 @@ public class ChatController {
 
     @PostMapping(value = "/messages")
     public ClaudeMessage sendMessage(@RequestBody UserMessage userMessage) {
-        claudeService.sendMessage(userMessage.message());
+        claudeService.sendMessage(userMessage.message(), userMessage.fileIds());
 
         return claudeService.getLastMessage();
     }
@@ -48,7 +51,7 @@ public class ChatController {
 
         OutputStream output = response.getOutputStream();
 
-        claudeService.sendMessageStream(userMessage.message(), text -> writeChunk(output, text));
+        claudeService.sendMessageStream(userMessage.message(), userMessage.fileIds(), text -> writeChunk(output, text));
     }
 
     @GetMapping(value = "/messages", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -65,6 +68,11 @@ public class ChatController {
     public ResponseEntity<Void> reset() {
         claudeService.reset();
         return ResponseEntity.noContent().build();
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ProblemDetail handleInvalidMessage(IllegalArgumentException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
     private void writeChunk(OutputStream output, String text) {
